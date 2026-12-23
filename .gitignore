@@ -1,0 +1,29 @@
+# Python sanal ortamları
+venv/
+.venv/
+env/
+
+# Python önbellek ve derleme dosyaları
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+
+# IDE ve editör ayarları
+.vscode/
+.idea/
+
+# Log ve geçici dosyalar
+*.log
+logs/
+
+# Test ve analiz önbellekleri
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# İşletim sistemi dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini

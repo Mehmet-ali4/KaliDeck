@@ -1,0 +1,22 @@
+# ReconDeck masaüstü başlatıcı ŞABLONU.
+# install_kali.sh, __INSTALL_DIR__ yer tutucusunu projenin mutlak yoluyla değiştirip
+# ~/Desktop ve ~/.local/share/applications altına kopyalar. Bu dosyayı doğrudan çalıştırmayın.
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ReconDeck
+GenericName=Recon Aracı
+Comment=Kali Linux için koyu temalı keşif (recon) arayüzü
+Exec=/bin/bash "__INSTALL_DIR__/run_recondeck.sh"
+Path=__INSTALL_DIR__
+Icon=__INSTALL_DIR__/assets/recondeck.svg
+Terminal=false
+StartupNotify=true
+Categories=Network;Security;Utility;
+Keywords=recon;nmap;whois;dig;gobuster;security;
+Actions=RunAsRoot;
+
+[Desktop Action RunAsRoot]
+Name=Root Yetkisiyle Başlat (pkexec)
+Exec=/bin/bash "__INSTALL_DIR__/run_recondeck.sh" --root
+Icon=__INSTALL_DIR__/assets/recondeck.svg
