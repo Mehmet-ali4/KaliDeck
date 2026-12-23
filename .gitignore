@@ -17,6 +17,7 @@ dist/
 # Log ve geçici dosyalar
 *.log
 logs/
+KaliDeck-output/
 
 # Test ve analiz önbellekleri
 .pytest_cache/

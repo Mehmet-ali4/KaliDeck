@@ -1,4 +1,4 @@
-"""ReconDeck koyu tema (dark mode) QSS stil tanımları."""
+"""KaliDeck koyu tema (dark mode) QSS stil tanımları."""
 
 DARK_STYLESHEET = """
 QMainWindow, QWidget#CentralWidget {
@@ -271,5 +271,144 @@ QToolTip {
     border: 1px solid #30363d;
     padding: 4px 8px;
     border-radius: 4px;
+}
+
+/* --- Marka, Kategori, Arama ve Flag Chip'leri --- */
+QLabel#BrandLabel {
+    color: #22c55e;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+}
+
+QLabel#CardCategory {
+    color: #8b949e;
+    background-color: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 1px 7px;
+    font-size: 10px;
+}
+
+QLabel#FlagsCaption {
+    color: #6e7681;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#FlagChip {
+    background-color: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 2px 8px;
+    font-family: "DejaVu Sans Mono", "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+}
+
+QPushButton#FlagChip:hover {
+    border-color: #484f58;
+}
+
+QPushButton#FlagChip:checked {
+    background-color: #1d3b6e;
+    border-color: #3b82f6;
+    color: #dbeafe;
+}
+
+QPushButton#FlagChip:disabled {
+    color: #6e7681;
+    border-color: #2a2f36;
+}
+
+QLineEdit#FlagValue {
+    background-color: #0d1117;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 1px 5px;
+    font-family: "DejaVu Sans Mono", "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+}
+
+QLineEdit#FlagValue:focus {
+    border-color: #3b82f6;
+}
+
+QLineEdit#FlagValue:disabled {
+    color: #6e7681;
+    background-color: #141820;
+}
+
+QLineEdit#ExtraInput {
+    background-color: #0d1117;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 11px;
+}
+
+QLineEdit#ExtraInput:focus {
+    border-color: #3b82f6;
+}
+
+QPushButton#BrowseButton {
+    background-color: #21262d;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+QPushButton#BrowseButton:hover {
+    background-color: #30363d;
+    border-color: #484f58;
+}
+
+QPushButton#BrowseButton:pressed {
+    background-color: #161b22;
+}
+
+QLineEdit#SearchInput {
+    background-color: #0d1117;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+QLineEdit#SearchInput:focus {
+    border-color: #3b82f6;
+}
+
+QPushButton#CategoryButton {
+    background-color: #161b22;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 13px;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QPushButton#CategoryButton:hover {
+    border-color: #484f58;
+    background-color: #21262d;
+}
+
+QPushButton#CategoryButton:checked {
+    background-color: #3b82f6;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+QLabel#EmptyLabel {
+    color: #8b949e;
+    font-size: 13px;
+    padding: 24px;
 }
 """

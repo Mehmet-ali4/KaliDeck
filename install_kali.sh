@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ReconDeck Kali Linux kurulum scripti.
+# KaliDeck Kali Linux kurulum scripti.
 # Sanal ortam (venv) oluşturur, requirements.txt bağımlılıklarını yükler,
 # çalıştırma izinlerini verir ve masaüstü / uygulama menüsü kısayollarını kurar.
 #
@@ -10,8 +10,8 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 VENV_DIR="$SCRIPT_DIR/venv"
-TEMPLATE="$SCRIPT_DIR/ReconDeck.desktop"
-LAUNCHER="$SCRIPT_DIR/run_recondeck.sh"
+TEMPLATE="$SCRIPT_DIR/KaliDeck.desktop"
+LAUNCHER="$SCRIPT_DIR/run_kalideck.sh"
 REQUIREMENTS="$SCRIPT_DIR/requirements.txt"
 
 SKIP_APT=0
@@ -44,8 +44,8 @@ Kullanım: bash install_kali.sh [seçenekler]
 
 Seçenekler:
   --skip-apt       Sistem paketlerini (apt) yüklemeden devam eder.
-  --no-tools       Keşif CLI araçlarını (nmap, gobuster, whois vb.) kurmaz.
-  --root-shortcut  Masaüstüne ayrıca pkexec ile başlayan 'ReconDeck (Root)' kısayolu ekler.
+  --no-tools       Keşif CLI araçlarını (nmap, gobuster, sqlmap vb.) kurmaz.
+  --root-shortcut  Masaüstüne ayrıca pkexec ile başlayan 'KaliDeck (Root)' kısayolu ekler.
   --desktop-only   Yalnızca çalıştırma izinlerini ve .desktop kısayollarını yeniler.
   -h, --help       Bu yardım mesajını gösterir.
 EOF
@@ -145,6 +145,18 @@ install_system_packages() {
             traceroute
             dirb
             wordlists
+            ffuf
+            nikto
+            whatweb
+            sqlmap
+            wpscan
+            exploitdb
+            sherlock
+            subfinder
+            enum4linux
+            libimage-exiftool-perl
+            binwalk
+            binutils
         )
     fi
 
@@ -228,7 +240,7 @@ render_desktop() {
 
     if [[ "$mode" == "root" ]]; then
         sed -i \
-            -e '0,/^Name=/s|^Name=.*|Name=ReconDeck (Root)|' \
+            -e '0,/^Name=/s|^Name=.*|Name=KaliDeck (Root)|' \
             -e '0,/^Exec=/s|^\(Exec=.*\)$|\1 --root|' \
             "$dest"
     fi
@@ -248,15 +260,38 @@ trust_desktop() {
     fi
 }
 
+cleanup_legacy_shortcuts() {
+    local desktop_dir="$1"
+    local apps_dir="$2"
+    local legacy_files=(
+        "$desktop_dir/ReconDeck.desktop"
+        "$desktop_dir/ReconDeck-Root.desktop"
+        "$apps_dir/recondeck.desktop"
+    )
+    local removed=0
+    local lf
+    for lf in "${legacy_files[@]}"; do
+        if [[ -e "$lf" ]]; then
+            rm -f "$lf"
+            removed=1
+        fi
+    done
+    if (( removed )); then
+        info "Eski ReconDeck kısayolları kaldırıldı."
+    fi
+}
+
 install_shortcuts() {
     local desktop_dir
     desktop_dir="$(get_desktop_dir)"
     local apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     mkdir -p "$desktop_dir" "$apps_dir"
 
+    cleanup_legacy_shortcuts "$desktop_dir" "$apps_dir"
+
     local created=()
-    local desktop_file="$desktop_dir/ReconDeck.desktop"
-    local app_file="$apps_dir/recondeck.desktop"
+    local desktop_file="$desktop_dir/KaliDeck.desktop"
+    local app_file="$apps_dir/kalideck.desktop"
 
     render_desktop "$desktop_file" "user"
     trust_desktop "$desktop_file"
@@ -266,7 +301,7 @@ install_shortcuts() {
     created+=("$app_file")
 
     if (( ROOT_SHORTCUT )); then
-        local root_file="$desktop_dir/ReconDeck-Root.desktop"
+        local root_file="$desktop_dir/KaliDeck-Root.desktop"
         render_desktop "$root_file" "root"
         trust_desktop "$root_file"
         created+=("$root_file")
@@ -293,7 +328,7 @@ install_shortcuts() {
 }
 
 # --- Ana Akış ---
-info "ReconDeck kurulumu başlatılıyor ($SCRIPT_DIR)..."
+info "KaliDeck kurulumu başlatılıyor ($SCRIPT_DIR)..."
 fix_line_endings
 
 if (( DESKTOP_ONLY )); then
@@ -314,9 +349,9 @@ set_permissions
 install_shortcuts
 
 echo
-ok "ReconDeck kurulumu tamamlandı!"
+ok "KaliDeck kurulumu tamamlandı!"
 info "Doğrudan başlatmak için : $LAUNCHER"
 info "Root ile başlatmak için : $LAUNCHER --root"
-info "Başlatıcı günlüğü (log) : ${XDG_CACHE_HOME:-$HOME/.cache}/recondeck/launcher.log"
+info "Başlatıcı günlüğü (log) : ${XDG_CACHE_HOME:-$HOME/.cache}/kalideck/launcher.log"
 info "İpucu: Masaüstü simgesi 'güvenilmeyen başlatıcı' olarak görünürse sağ tıklayıp 'Allow Launching / Başlatmaya İzin Ver' seçin."
 info "İpucu: Root yetkisi için simgeye veya uygulama menüsüne sağ tıklayıp 'Root Yetkisiyle Başlat (pkexec)' eylemini seçebilir ya da '--root-shortcut' ile kurabilirsiniz."

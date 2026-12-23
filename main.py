@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ReconDeck uygulama giriş noktası."""
+"""KaliDeck uygulama giriş noktası."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ from ui.styles import DARK_STYLESHEET
 def main() -> int:
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    app.setApplicationName("ReconDeck")
-    app.setDesktopFileName("recondeck")
+    app.setApplicationName("KaliDeck")
+    app.setDesktopFileName("kalideck")
 
-    icon_path = Path(__file__).resolve().parent / "assets" / "recondeck.svg"
+    icon_path = Path(__file__).resolve().parent / "assets" / "kalideck.svg"
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 

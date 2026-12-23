@@ -1,8 +1,10 @@
-"""ReconDeck ana pencere düzeni: canlı terminal alanı ve araç kart ızgarası."""
+"""KaliDeck ana pencere düzeni: canlı terminal alanı, arama, kategoriler ve kart ızgarası."""
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
+from typing import Any
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import (
@@ -14,10 +16,12 @@ from PyQt6.QtGui import (
     QTextCursor,
 )
 from PyQt6.QtWidgets import (
+    QButtonGroup,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -30,7 +34,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.runner import CommandRunner
-from core.tools_config import TOOLS, build_args, build_command
+from core.tools_config import CATEGORIES, CATEGORY_ALL, TOOLS
 from ui.tool_card import ToolCard
 
 GRID_COLUMNS = 3
@@ -85,16 +89,17 @@ class BrailleSpinner(QLabel):
 
 
 class MainWindow(QMainWindow):
-    """ReconDeck ana masaüstü penceresi."""
+    """KaliDeck ana masaüstü penceresi."""
 
     def __init__(self) -> None:
         super().__init__()
         self._is_root = hasattr(os, "geteuid") and os.geteuid() == 0
-        self.setWindowTitle("ReconDeck [root]" if self._is_root else "ReconDeck")
+        self.setWindowTitle("KaliDeck [root]" if self._is_root else "KaliDeck")
         self.setMinimumSize(1000, 700)
-        self.resize(1200, 800)
+        self.resize(1280, 880)
 
         self._current_command = ""
+        self._active_category = CATEGORY_ALL
 
         self.runner = CommandRunner(self)
         self.runner.started.connect(self.set_running)
@@ -103,11 +108,23 @@ class MainWindow(QMainWindow):
         self.runner.error.connect(self._on_runner_error)
 
         self._build_ui()
+        self._apply_filters()
+
         self.terminal.clear()
-        self.append_output("ReconDeck hazır. Bir araç seçip hedef girin.", "info")
+        self.append_output("KaliDeck hazır. Bir araç seçip hedef girin.", "info")
+        self.append_output(f"[i] Çıktı dizini: {self._output_dir()}", "info")
         if self._is_root:
             self.append_output("[i] Root yetkisiyle çalışıyor (pkexec).", "warning")
         self.set_idle()
+
+    def _output_dir(self) -> Path:
+        configured = os.environ.get("KALIDECK_OUTPUT_DIR")
+        target_dir = Path(configured) if configured else Path.home() / "KaliDeck-output"
+        try:
+            target_dir.mkdir(parents=True, exist_ok=True)
+            return target_dir
+        except OSError:
+            return Path.cwd()
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -121,7 +138,7 @@ class MainWindow(QMainWindow):
 
         splitter.addWidget(self._build_terminal_panel())
         splitter.addWidget(self._build_cards_panel())
-        splitter.setSizes([350, 450])
+        splitter.setSizes([280, 600])
 
         root_layout.addWidget(splitter)
         self.setCentralWidget(central)
@@ -135,6 +152,9 @@ class MainWindow(QMainWindow):
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(8)
+
+        self.brand_label = QLabel("KaliDeck")
+        self.brand_label.setObjectName("BrandLabel")
 
         cmd_label = QLabel("Komut:")
         cmd_label.setObjectName("TerminalHeaderLabel")
@@ -167,6 +187,8 @@ class MainWindow(QMainWindow):
         self.kill_btn.setEnabled(False)
         self.kill_btn.clicked.connect(self.on_kill)
 
+        toolbar.addWidget(self.brand_label)
+        toolbar.addSpacing(8)
         toolbar.addWidget(cmd_label)
         toolbar.addWidget(self.cmd_preview, 1)
         toolbar.addSpacing(6)
@@ -196,17 +218,50 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 4, 0, 0)
         layout.setSpacing(10)
 
+        # Üst satır: Araçlar başlığı, sayı, arama kutusu
         header_row = QHBoxLayout()
+        header_row.setSpacing(10)
+
         title = QLabel("Araçlar")
         title.setObjectName("SectionTitle")
 
-        subtitle = QLabel(f"{len(TOOLS)} keşif şablonu")
-        subtitle.setObjectName("SectionSubtitle")
+        self.count_label = QLabel(f"{len(TOOLS)} / {len(TOOLS)} araç")
+        self.count_label.setObjectName("SectionSubtitle")
+
+        self.search_input = QLineEdit()
+        self.search_input.setObjectName("SearchInput")
+        self.search_input.setPlaceholderText("Araç, açıklama veya flag ara...")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setFixedWidth(280)
+        self.search_input.textChanged.connect(self._apply_filters)
 
         header_row.addWidget(title)
-        header_row.addWidget(subtitle)
+        header_row.addWidget(self.count_label)
         header_row.addStretch(1)
+        header_row.addWidget(self.search_input)
 
+        # Kategori sekmeleri
+        categories_row = QHBoxLayout()
+        categories_row.setSpacing(8)
+
+        self.category_group = QButtonGroup(self)
+        self.category_group.setExclusive(True)
+        self.category_buttons: dict[str, QPushButton] = {}
+
+        for cat in CATEGORIES:
+            btn = QPushButton(cat.replace("&", "&&"))
+            btn.setObjectName("CategoryButton")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            if cat == CATEGORY_ALL:
+                btn.setChecked(True)
+            btn.clicked.connect(lambda _checked, c=cat: self._on_category_selected(c))
+            self.category_group.addButton(btn)
+            self.category_buttons[cat] = btn
+            categories_row.addWidget(btn)
+        categories_row.addStretch(1)
+
+        # Kart ızgarası
         scroll_area = QScrollArea()
         scroll_area.setObjectName("CardsScrollArea")
         scroll_area.setWidgetResizable(True)
@@ -218,29 +273,72 @@ class MainWindow(QMainWindow):
         container.setObjectName("CardsContainer")
 
         self.cards_grid = QGridLayout(container)
-        self.cards_grid.setContentsMargins(0, 2, 0, 4)
-        self.cards_grid.setSpacing(16)
+        self.cards_grid.setContentsMargins(0, 2, 0, 8)
+        self.cards_grid.setSpacing(14)
 
         for col in range(GRID_COLUMNS):
             self.cards_grid.setColumnStretch(col, 1)
 
         self.tool_cards: list[ToolCard] = []
-        for idx, tool in enumerate(TOOLS):
-            row, col = divmod(idx, GRID_COLUMNS)
+        for tool in TOOLS:
             card = ToolCard(tool, parent=container)
             card.start_requested.connect(self.on_start_requested)
             card.validation_failed.connect(self._on_validation_failed)
-            self.cards_grid.addWidget(card, row, col)
+            card.preview_changed.connect(self._on_preview_changed)
             self.tool_cards.append(card)
 
-        next_row = (len(TOOLS) + GRID_COLUMNS - 1) // GRID_COLUMNS
-        self.cards_grid.setRowStretch(next_row, 1)
+        self.empty_label = QLabel("Eşleşen araç bulunamadı.")
+        self.empty_label.setObjectName("EmptyLabel")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.hide()
 
         scroll_area.setWidget(container)
 
         layout.addLayout(header_row)
+        layout.addLayout(categories_row)
         layout.addWidget(scroll_area, 1)
         return panel
+
+    def _on_category_selected(self, category: str) -> None:
+        self._active_category = category
+        self._apply_filters()
+
+    def _apply_filters(self) -> None:
+        query = self.search_input.text() if hasattr(self, "search_input") else ""
+        category = self._active_category
+
+        for card in self.tool_cards:
+            self.cards_grid.removeWidget(card)
+        self.cards_grid.removeWidget(self.empty_label)
+        self.empty_label.hide()
+
+        for row_idx in range(len(self.tool_cards) + 2):
+            self.cards_grid.setRowStretch(row_idx, 0)
+
+        visible: list[ToolCard] = []
+        for card in self.tool_cards:
+            if card.matches(query, category):
+                visible.append(card)
+            else:
+                card.hide()
+
+        if not visible:
+            self.cards_grid.addWidget(self.empty_label, 0, 0, 1, GRID_COLUMNS)
+            self.empty_label.show()
+            self.cards_grid.setRowStretch(1, 1)
+        else:
+            for idx, card in enumerate(visible):
+                row, col = divmod(idx, GRID_COLUMNS)
+                self.cards_grid.addWidget(card, row, col)
+                card.show()
+            next_row = (len(visible) + GRID_COLUMNS - 1) // GRID_COLUMNS
+            self.cards_grid.setRowStretch(next_row, 1)
+
+        self.count_label.setText(f"{len(visible)} / {len(self.tool_cards)} araç")
+
+    def visible_cards(self) -> list[ToolCard]:
+        """Aktif arama/kategori filtresine göre görünür olan kartları döndürür."""
+        return [card for card in self.tool_cards if not card.isHidden()]
 
     # --- Arayüz durum yönetimi ---
     def set_running(self, command: str) -> None:
@@ -286,6 +384,12 @@ class MainWindow(QMainWindow):
         """Terminal çıktısını temizler."""
         self.terminal.clear()
 
+    def _on_preview_changed(self, text: str) -> None:
+        if self.runner.is_running():
+            return
+        self._current_command = text
+        self._update_command_preview()
+
     def _update_command_preview(self) -> None:
         if not self._current_command:
             self.cmd_preview.setText("—")
@@ -300,7 +404,7 @@ class MainWindow(QMainWindow):
         )
         self.cmd_preview.setText(elided)
 
-    def resizeEvent(self, event: QResizeEvent | None) -> None:
+    def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._update_command_preview()
 
@@ -310,10 +414,15 @@ class MainWindow(QMainWindow):
         self._show_warning_dialog(message)
 
     def _show_warning_dialog(self, message: str) -> None:
-        QMessageBox.warning(self, "Hedef gerekli", message)
+        QMessageBox.warning(self, "Girdi hatası", message)
 
     # --- QProcess sinyal slotları ---
-    def on_start_requested(self, tool: dict[str, str], target: str) -> None:
+    def on_start_requested(
+        self,
+        tool: dict[str, Any],
+        args: list[str],
+        display: str,
+    ) -> None:
         if self.runner.is_running():
             self.append_output(
                 "[!] Zaten çalışan bir komut var. Önce bitmesini bekleyin veya Durdur'a basın.",
@@ -321,10 +430,8 @@ class MainWindow(QMainWindow):
             )
             return
 
-        args = build_args(tool, target)
-        display = build_command(tool, target)
         self.append_output(f"$ {display}", "command")
-        self.runner.start(args, display)
+        self.runner.start(args, display, working_dir=str(self._output_dir()))
 
     def _on_output(self, line: str, channel: str) -> None:
         self.append_output(line, "stderr" if channel == "stderr" else "stdout")
@@ -354,6 +461,6 @@ class MainWindow(QMainWindow):
         self.kill_btn.setEnabled(False)
         self.runner.stop()
 
-    def closeEvent(self, event: QCloseEvent | None) -> None:
+    def closeEvent(self, event: QCloseEvent | None) -> None:  # noqa: N802
         self.runner.shutdown()
         super().closeEvent(event)

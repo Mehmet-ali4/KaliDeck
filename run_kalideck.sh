@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# ReconDeck başlatıcı: uygulamayı venv içindeki Python ile açar.
+# KaliDeck başlatıcı: uygulamayı venv içindeki Python ile açar.
 #   --root : pkexec ile root yetkisinde başlatır (Nmap SYN/OS taraması vb. için).
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 VENV_PY="$SCRIPT_DIR/venv/bin/python"
-LOG_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/recondeck"
+LOG_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/kalideck"
 LOG_FILE="$LOG_DIR/launcher.log"
-mkdir -p "$LOG_DIR" 2>/dev/null || LOG_FILE="/tmp/recondeck-${USER:-user}.log"
+mkdir -p "$LOG_DIR" 2>/dev/null || LOG_FILE="/tmp/kalideck-${USER:-user}.log"
 
 notify_error() {
     local msg="$1"
-    echo "[ReconDeck] HATA: $msg" >&2
+    echo "[KaliDeck] HATA: $msg" >&2
     echo "[$(date '+%F %T')] HATA: $msg" >>"$LOG_FILE" 2>/dev/null
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -i dialog-error "ReconDeck" "$msg"
+        notify-send -i dialog-error "KaliDeck" "$msg"
     elif command -v zenity >/dev/null 2>&1; then
-        zenity --error --title="ReconDeck" --text="$msg"
+        zenity --error --title="KaliDeck" --text="$msg"
     elif command -v xmessage >/dev/null 2>&1; then
-        xmessage -center "ReconDeck: $msg"
+        xmessage -center "KaliDeck: $msg"
     fi
 }
 
@@ -49,7 +49,7 @@ if [[ "$MODE" == "root" && "$(id -u)" -ne 0 ]]; then
         DISPLAY="${DISPLAY:-:0}" \
         XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
         QT_QPA_PLATFORM=xcb \
-        RECONDECK_LAUNCH_MODE=root \
+        KALIDECK_LAUNCH_MODE=root \
         "$VENV_PY" "$SCRIPT_DIR/main.py" "$@" >>"$LOG_FILE" 2>&1
 fi
 

@@ -43,7 +43,12 @@ class CommandRunner(QObject):
             and self._process.state() != QProcess.ProcessState.NotRunning
         )
 
-    def start(self, args: list[str], display: str) -> bool:
+    def start(
+        self,
+        args: list[str],
+        display: str,
+        working_dir: str | None = None,
+    ) -> bool:
         """Verilen argüman listesini asenkron olarak başlatır."""
         if self.is_running() or not args:
             return False
@@ -62,6 +67,8 @@ class CommandRunner(QObject):
 
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
+        if working_dir:
+            process.setWorkingDirectory(working_dir)
         process.readyReadStandardOutput.connect(self._read_stdout)
         process.readyReadStandardError.connect(self._read_stderr)
         process.finished.connect(self._on_finished)
