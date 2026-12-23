@@ -5,16 +5,21 @@ from __future__ import annotations
 import shlex
 from typing import Any
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QResizeEvent
+from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QEnterEvent, QFont, QResizeEvent
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
     QSizePolicy,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -25,22 +30,29 @@ from core.tools_config import (
     TARGET_FILE,
     build_args,
     build_command,
+    example_command,
     parse_extra,
     sanitize_target,
     validate_target,
 )
 from ui.flow_layout import FlowWidget
+from ui.styles import ensure_dark_tooltip_palette
+
+DEFAULT_FLAG_INFO = "Açıklamasını görmek için bir parametrenin üzerine gelin veya tıklayın."
 
 
 class FlagChip(QWidget):
     """Tek bir tıklanabilir parametre (flag) düğmesi ve isteğe bağlı değer kutusu."""
 
     changed = pyqtSignal()
+    hovered = pyqtSignal(bool)
+    toggled_state = pyqtSignal(bool)
 
     def __init__(self, flag_def: dict[str, Any], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.flag_def = flag_def
         self.group: str | None = flag_def.get("group")
+        self.value_input: QLineEdit | None = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -49,7 +61,7 @@ class FlagChip(QWidget):
         flag_name = str(flag_def["flag"])
         label = str(flag_def.get("label", flag_name))
         desc = str(flag_def.get("desc", ""))
-        tooltip = f"{flag_name}: {desc}" if desc else flag_name
+        tooltip = self.description_text()
 
         self.button = QPushButton(label)
         self.button.setObjectName("FlagChip")
@@ -60,7 +72,6 @@ class FlagChip(QWidget):
         self.button.toggled.connect(self._on_toggled)
         layout.addWidget(self.button)
 
-        self.value_input: QLineEdit | None = None
         if flag_def.get("needs_value"):
             default_val = str(flag_def.get("value", ""))
             self.value_input = QLineEdit(default_val)
@@ -69,13 +80,40 @@ class FlagChip(QWidget):
             self.value_input.setEnabled(self.button.isChecked())
             self.value_input.setCursorPosition(0)
             mono_w = self.value_input.fontMetrics().horizontalAdvance(default_val)
-            self.value_input.setFixedWidth(max(52, min(200, mono_w + 30)))
+            self.value_input.setFixedWidth(max(52, min(175, mono_w + 26)))
             self.value_input.textChanged.connect(lambda _t: self.changed.emit())
+            self.value_input.installEventFilter(self)
             layout.addWidget(self.value_input)
+
+        self.button.installEventFilter(self)
+
+    def description_text(self) -> str:
+        """Kart içi bilgi satırı ve tooltip için '<flag>: <açıklama>' metnini döndürür."""
+        flag_name = str(self.flag_def["flag"])
+        desc = str(self.flag_def.get("desc", "")).strip()
+        return f"{flag_name}: {desc}" if desc else flag_name
+
+    def enterEvent(self, event: QEnterEvent | None) -> None:  # noqa: N802
+        super().enterEvent(event)
+        self.hovered.emit(True)
+
+    def leaveEvent(self, event: QEvent | None) -> None:  # noqa: N802
+        super().leaveEvent(event)
+        self.hovered.emit(False)
+
+    def eventFilter(self, watched: QObject | None, event: QEvent | None) -> bool:  # noqa: N802
+        if event is not None and watched in (self.button, self.value_input):
+            etype = event.type()
+            if etype == QEvent.Type.Enter:
+                self.hovered.emit(True)
+            elif etype == QEvent.Type.Leave and not self.underMouse():
+                self.hovered.emit(False)
+        return super().eventFilter(watched, event)
 
     def _on_toggled(self, checked: bool) -> None:
         if self.value_input is not None:
             self.value_input.setEnabled(checked)
+        self.toggled_state.emit(checked)
         self.changed.emit()
 
     def is_checked(self) -> bool:
@@ -96,6 +134,171 @@ class FlagChip(QWidget):
         return self.value_input.text().strip()
 
 
+class ToolHelpDialog(QDialog):
+    """Aracın Türkçe özetini, tüm parametre tablosunu ve örnek komutunu gösteren koyu rehber."""
+
+    def __init__(self, tool: dict[str, Any], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.tool = tool
+        ensure_dark_tooltip_palette()
+
+        self.setObjectName("ParamGuideDialog")
+        self.setModal(True)
+        self.setWindowTitle(f"{tool['name']} — Parametre Rehberi")
+        self.setMinimumSize(560, 400)
+        self.resize(680, 540)
+
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
+
+        # Üst özet kartı: ad, kategori ve kısa Türkçe özet
+        header_card = QFrame(self)
+        header_card.setObjectName("GuideHeaderCard")
+        header_layout = QVBoxLayout(header_card)
+        header_layout.setContentsMargins(14, 12, 14, 12)
+        header_layout.setSpacing(6)
+
+        title_row = QHBoxLayout()
+        title_row.setSpacing(10)
+
+        self.title_label = QLabel(str(self.tool["name"]), header_card)
+        self.title_label.setObjectName("GuideTitle")
+
+        self.category_label = QLabel(str(self.tool.get("category", "")), header_card)
+        self.category_label.setObjectName("GuideCategory")
+        self.category_label.setSizePolicy(
+            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Fixed,
+        )
+
+        title_row.addWidget(self.title_label)
+        title_row.addStretch(1)
+        title_row.addWidget(self.category_label)
+
+        summary_text = str(self.tool.get("summary") or self.tool.get("description", ""))
+        self.summary_label = QLabel(summary_text, header_card)
+        self.summary_label.setObjectName("GuideSummary")
+        self.summary_label.setWordWrap(True)
+
+        header_layout.addLayout(title_row)
+        header_layout.addWidget(self.summary_label)
+        layout.addWidget(header_card)
+
+        # Parametre tablosu
+        params_caption = QLabel("Parametreler", self)
+        params_caption.setObjectName("GuideSectionLabel")
+        layout.addWidget(params_caption)
+
+        flags = list(self.tool.get("flags", []))
+        self.params_table = QTableWidget(max(1, len(flags)), 2, self)
+        self.params_table.setObjectName("ParamGuideTable")
+        self.params_table.setHorizontalHeaderLabels(["Parametre", "Ne İşe Yarar?"])
+        self.params_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.params_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.params_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.params_table.setAlternatingRowColors(True)
+        self.params_table.setWordWrap(True)
+        self.params_table.setShowGrid(True)
+
+        v_header = self.params_table.verticalHeader()
+        if v_header is not None:
+            v_header.setVisible(False)
+            v_header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+
+        h_header = self.params_table.horizontalHeader()
+        if h_header is not None:
+            h_header.setObjectName("ParamGuideHeader")
+            h_style = h_header.style()
+            if h_style is not None:
+                h_style.unpolish(h_header)
+                h_style.polish(h_header)
+            h_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            h_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+            h_header.setDefaultAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            )
+
+        mono_font = QFont("DejaVu Sans Mono", 10)
+        mono_font.setStyleHint(QFont.StyleHint.Monospace)
+        mono_font.setBold(True)
+        param_color = QColor("#7ee787")
+
+        if flags:
+            for row, flag_def in enumerate(flags):
+                flag_name = str(flag_def["flag"])
+                if flag_def.get("value_after_target"):
+                    param_text = f"{flag_name} <wordlist>"
+                elif flag_def.get("needs_value"):
+                    sep = str(flag_def.get("sep", " "))
+                    param_text = f"{flag_name}=<değer>" if sep == "=" else f"{flag_name} <değer>"
+                else:
+                    param_text = flag_name
+
+                desc = str(flag_def.get("desc", "")).strip()
+                extras: list[str] = []
+                if flag_def.get("needs_value") and flag_def.get("value"):
+                    extras.append(f"Varsayılan değer: {flag_def['value']}")
+                if flag_def.get("default"):
+                    extras.append("Varsayılan seçili")
+
+                if extras:
+                    desc_text = f"{desc} ({', '.join(extras)})" if desc else f"({', '.join(extras)})"
+                else:
+                    desc_text = desc or "Açıklama belirtilmemiş."
+
+                param_item = QTableWidgetItem(param_text)
+                param_item.setFont(mono_font)
+                param_item.setForeground(param_color)
+                param_item.setTextAlignment(
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+                )
+
+                desc_item = QTableWidgetItem(desc_text)
+                desc_item.setTextAlignment(
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+                )
+
+                self.params_table.setItem(row, 0, param_item)
+                self.params_table.setItem(row, 1, desc_item)
+        else:
+            empty_param = QTableWidgetItem("—")
+            empty_param.setForeground(QColor("#8b949e"))
+            empty_desc = QTableWidgetItem("Bu araç için tanımlı önayar parametresi bulunmuyor.")
+            empty_desc.setForeground(QColor("#8b949e"))
+            self.params_table.setItem(0, 0, empty_param)
+            self.params_table.setItem(0, 1, empty_desc)
+
+        self.params_table.resizeRowsToContents()
+        layout.addWidget(self.params_table, 1)
+
+        # Örnek komut bölümü
+        example_caption = QLabel("Örnek Komut", self)
+        example_caption.setObjectName("GuideSectionLabel")
+        layout.addWidget(example_caption)
+
+        self.example_label = QLabel(example_command(self.tool), self)
+        self.example_label.setObjectName("GuideExampleCommand")
+        self.example_label.setWordWrap(True)
+        self.example_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        layout.addWidget(self.example_label)
+
+        # Alt kapatma butonu
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        self.close_btn = QPushButton("Kapat", self)
+        self.close_btn.setObjectName("GuideCloseButton")
+        self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_btn.clicked.connect(self.accept)
+        btn_row.addWidget(self.close_btn)
+        layout.addLayout(btn_row)
+
+
 class ToolCard(QFrame):
     """Tek bir keşif aracını temsil eden kategori rozetli ve flag destekli kart bileşeni."""
 
@@ -105,10 +308,14 @@ class ToolCard(QFrame):
 
     def __init__(self, tool: dict[str, Any], parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        ensure_dark_tooltip_palette()
         self.tool = tool
+        self._full_title = str(tool["name"])
         self._full_description = str(tool.get("description", ""))
         self.flag_chips: list[FlagChip] = []
         self.browse_btn: QPushButton | None = None
+        self._hovered_chip: FlagChip | None = None
+        self._selected_history: list[FlagChip] = []
 
         self.setObjectName("ToolCard")
         self.setSizePolicy(
@@ -125,11 +332,16 @@ class ToolCard(QFrame):
 
         # Başlık ve kategori rozeti
         header_row = QHBoxLayout()
-        header_row.setSpacing(8)
+        header_row.setSpacing(6)
 
-        self.title_label = QLabel(str(self.tool["name"]))
+        self.title_label = QLabel(self._full_title)
         self.title_label.setObjectName("CardTitle")
         self.title_label.setWordWrap(False)
+        self.title_label.setToolTip(self._full_title)
+        self.title_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
 
         self.category_badge = QLabel(str(self.tool.get("category", "")))
         self.category_badge.setObjectName("CardCategory")
@@ -138,9 +350,16 @@ class ToolCard(QFrame):
             QSizePolicy.Policy.Fixed,
         )
 
-        header_row.addWidget(self.title_label)
-        header_row.addStretch(1)
+        self.help_btn = QPushButton("?")
+        self.help_btn.setObjectName("HelpButton")
+        self.help_btn.setFixedSize(22, 22)
+        self.help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.help_btn.setToolTip(f"{self.tool['name']} parametre rehberi")
+        self.help_btn.clicked.connect(self._open_help_dialog)
+
+        header_row.addWidget(self.title_label, 1)
         header_row.addWidget(self.category_badge)
+        header_row.addWidget(self.help_btn)
 
         self.desc_label = QLabel(self._full_description)
         self.desc_label.setObjectName("CardDesc")
@@ -186,12 +405,31 @@ class ToolCard(QFrame):
             for flag_def in flags:
                 chip = FlagChip(flag_def, parent=self.flags_container)
                 chip.changed.connect(lambda ch=chip: self._on_chip_changed(ch))
+                chip.hovered.connect(lambda entered, ch=chip: self._on_chip_hovered(ch, entered))
+                chip.toggled_state.connect(
+                    lambda checked, ch=chip: self._on_chip_toggled(ch, checked)
+                )
                 self.flags_container.add_widget(chip)
                 self.flag_chips.append(chip)
             self.flags_container.relayout()
             layout.addWidget(self.flags_container)
         else:
             self.flags_container = None
+
+        self._selected_history = [chip for chip in self.flag_chips if chip.is_checked()]
+
+        # Canlı parametre açıklama satırı
+        self.flag_info_label = QLabel(DEFAULT_FLAG_INFO)
+        self.flag_info_label.setObjectName("FlagInfoLabel")
+        self.flag_info_label.setWordWrap(True)
+        self.flag_info_label.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.flag_info_label.setProperty("active", "false")
+        self.flag_info_label.setToolTip(DEFAULT_FLAG_INFO)
+        min_info_h = max(36, self.flag_info_label.fontMetrics().lineSpacing() * 2 + 10)
+        self.flag_info_label.setMinimumHeight(min_info_h)
+        layout.addWidget(self.flag_info_label)
 
         # Ekstra flag kutusu
         self.extra_input = QLineEdit()
@@ -230,6 +468,56 @@ class ToolCard(QFrame):
                 if other is not chip and other.group == chip.group and other.is_checked():
                     other.set_checked(False)
         self._emit_preview()
+
+    def _set_flag_info(self, text: str, active: bool) -> None:
+        self.flag_info_label.setText(text)
+        self.flag_info_label.setToolTip(text)
+        value = "true" if active else "false"
+        if self.flag_info_label.property("active") != value:
+            self.flag_info_label.setProperty("active", value)
+            style = self.flag_info_label.style()
+            if style is not None:
+                style.unpolish(self.flag_info_label)
+                style.polish(self.flag_info_label)
+            self.flag_info_label.update()
+
+    def _on_chip_hovered(self, chip: FlagChip, entered: bool) -> None:
+        if entered:
+            self._hovered_chip = chip
+            self._set_flag_info(chip.description_text(), active=True)
+            return
+
+        if self._hovered_chip is chip:
+            self._hovered_chip = None
+        if self._hovered_chip is None:
+            self._restore_flag_info()
+
+    def _on_chip_toggled(self, chip: FlagChip, checked: bool) -> None:
+        if checked:
+            if chip.group:
+                self._selected_history = [
+                    c for c in self._selected_history if c.group != chip.group
+                ]
+            if chip in self._selected_history:
+                self._selected_history.remove(chip)
+            self._selected_history.append(chip)
+        else:
+            self._selected_history = [c for c in self._selected_history if c is not chip]
+        self._set_flag_info(chip.description_text(), active=True)
+
+    def _restore_flag_info(self) -> None:
+        self._selected_history = [c for c in self._selected_history if c.is_checked()]
+        if self._selected_history:
+            self._set_flag_info(self._selected_history[-1].description_text(), active=True)
+        else:
+            self._set_flag_info(DEFAULT_FLAG_INFO, active=False)
+
+    def create_help_dialog(self) -> ToolHelpDialog:
+        """Aracın koyu temalı parametre rehberi diyaloğunu oluşturur."""
+        return ToolHelpDialog(self.tool, parent=self)
+
+    def _open_help_dialog(self) -> None:
+        self.create_help_dialog().exec()
 
     def _on_target_changed(self, text: str) -> None:
         if text.strip() and self.target_input.property("error") == "true":
@@ -340,6 +628,15 @@ class ToolCard(QFrame):
         display = shlex.join(args)
         self.start_requested.emit(self.tool, args, display)
 
+    def _update_elided_title(self) -> None:
+        width = max(40, self.title_label.width())
+        elided = self.title_label.fontMetrics().elidedText(
+            self._full_title,
+            Qt.TextElideMode.ElideRight,
+            width,
+        )
+        self.title_label.setText(elided)
+
     def _update_elided_description(self) -> None:
         width = max(40, self.desc_label.width())
         elided = self.desc_label.fontMetrics().elidedText(
@@ -351,6 +648,7 @@ class ToolCard(QFrame):
 
     def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self._update_elided_title()
         self._update_elided_description()
         if self.flags_container is not None:
             self.flags_container.relayout()

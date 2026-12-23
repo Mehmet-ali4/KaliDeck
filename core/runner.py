@@ -10,6 +10,12 @@ from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal
 
 KILL_GRACE_MS = 2000
 
+PROGRAM_FALLBACKS: dict[str, tuple[str, ...]] = {
+    "httpx": ("httpx-toolkit", "httpx"),
+    "nxc": ("nxc", "netexec"),
+    "hashid": ("hashid", "haiti"),
+}
+
 
 class CommandRunner(QObject):
     """Dış komutları kabuk (shell) kullanmadan asenkron çalıştırır."""
@@ -61,7 +67,7 @@ class CommandRunner(QObject):
         self._stdout_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self._stderr_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
-        launch_args = list(args)
+        launch_args = [self._resolve_program(args[0]), *args[1:]]
         if sys.platform.startswith("linux") and shutil.which("stdbuf"):
             launch_args = ["stdbuf", "-oL", "-eL", *launch_args]
 
@@ -98,6 +104,17 @@ class CommandRunner(QObject):
         if not self._process.waitForFinished(timeout_ms):
             self._process.kill()
             self._process.waitForFinished(1000)
+
+    @staticmethod
+    def _resolve_program(program: str) -> str:
+        """Kali Linux ikili ad çakışmalarında uygun çalıştırılabilir dosyayı seçer."""
+        candidates = PROGRAM_FALLBACKS.get(program)
+        if not candidates:
+            return program
+        for candidate in candidates:
+            if shutil.which(candidate):
+                return candidate
+        return program
 
     def _force_kill(self) -> None:
         if self.is_running() and self._process is not None:

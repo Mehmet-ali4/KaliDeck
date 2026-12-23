@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
 
 from core.runner import CommandRunner
 from core.tools_config import CATEGORIES, CATEGORY_ALL, TOOLS
+from ui.flow_layout import FlowWidget
 from ui.tool_card import ToolCard
 
 GRID_COLUMNS = 3
@@ -241,8 +242,7 @@ class MainWindow(QMainWindow):
         header_row.addWidget(self.search_input)
 
         # Kategori sekmeleri
-        categories_row = QHBoxLayout()
-        categories_row.setSpacing(8)
+        self.categories_flow = FlowWidget(panel, h_spacing=8, v_spacing=6)
 
         self.category_group = QButtonGroup(self)
         self.category_group.setExclusive(True)
@@ -258,8 +258,8 @@ class MainWindow(QMainWindow):
             btn.clicked.connect(lambda _checked, c=cat: self._on_category_selected(c))
             self.category_group.addButton(btn)
             self.category_buttons[cat] = btn
-            categories_row.addWidget(btn)
-        categories_row.addStretch(1)
+            self.categories_flow.add_widget(btn)
+        self.categories_flow.relayout()
 
         # Kart ızgarası
         scroll_area = QScrollArea()
@@ -295,7 +295,7 @@ class MainWindow(QMainWindow):
         scroll_area.setWidget(container)
 
         layout.addLayout(header_row)
-        layout.addLayout(categories_row)
+        layout.addWidget(self.categories_flow)
         layout.addWidget(scroll_area, 1)
         return panel
 
@@ -407,6 +407,8 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._update_command_preview()
+        if hasattr(self, "categories_flow"):
+            self.categories_flow.relayout()
 
     # --- Doğrulama ve uyarı ---
     def _on_validation_failed(self, message: str) -> None:

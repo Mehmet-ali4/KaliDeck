@@ -1,5 +1,32 @@
 """KaliDeck koyu tema (dark mode) QSS stil tanımları."""
 
+from __future__ import annotations
+
+from PyQt6.QtGui import QColor, QPalette
+from PyQt6.QtWidgets import QApplication, QToolTip
+
+_tooltip_palette_applied = False
+
+
+def ensure_dark_tooltip_palette() -> None:
+    """XFCE/X11 altında sistem temasından gelen açık tooltip palet sızıntısını engeller."""
+    global _tooltip_palette_applied
+    if _tooltip_palette_applied or QApplication.instance() is None:
+        return
+
+    bg = QColor("#0d1117")
+    fg = QColor("#f0f6fc")
+    palette = QPalette(QToolTip.palette())
+    palette.setColor(QPalette.ColorRole.ToolTipBase, bg)
+    palette.setColor(QPalette.ColorRole.Window, bg)
+    palette.setColor(QPalette.ColorRole.Base, bg)
+    palette.setColor(QPalette.ColorRole.ToolTipText, fg)
+    palette.setColor(QPalette.ColorRole.WindowText, fg)
+    palette.setColor(QPalette.ColorRole.Text, fg)
+    QToolTip.setPalette(palette)
+    _tooltip_palette_applied = True
+
+
 DARK_STYLESHEET = """
 QMainWindow, QWidget#CentralWidget {
     background-color: #0f1117;
@@ -266,11 +293,14 @@ QScrollBar::sub-page:horizontal {
 }
 
 QToolTip {
-    background-color: #161b22;
-    color: #e6edf3;
-    border: 1px solid #30363d;
-    padding: 4px 8px;
+    background-color: #0d1117;
+    color: #f0f6fc;
+    border: 1px solid #58a6ff;
+    padding: 6px 10px;
     border-radius: 4px;
+    font-family: "Segoe UI", "Inter", "Noto Sans", sans-serif;
+    font-size: 12px;
+    opacity: 255;
 }
 
 /* --- Marka, Kategori, Arama ve Flag Chip'leri --- */
@@ -410,5 +440,148 @@ QLabel#EmptyLabel {
     color: #8b949e;
     font-size: 13px;
     padding: 24px;
+}
+
+/* --- Kart İçi Canlı Parametre Açıklama Satırı & Yardım Butonu --- */
+QLabel#FlagInfoLabel {
+    background-color: #13171f;
+    color: #8b949e;
+    border: 1px solid #262c36;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+QLabel#FlagInfoLabel[active="true"] {
+    background-color: #141d2b;
+    color: #e6edf3;
+    border: 1px solid #2f558a;
+}
+
+QPushButton#HelpButton {
+    background-color: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 11px;
+    padding: 0px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QPushButton#HelpButton:hover {
+    background-color: #1d3b6e;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+QPushButton#HelpButton:pressed {
+    background-color: #1e40af;
+    border-color: #60a5fa;
+    color: #ffffff;
+}
+
+/* --- Parametre Rehberi Diyaloğu --- */
+QDialog#ParamGuideDialog {
+    background-color: #0f1117;
+    color: #e6edf3;
+    font-family: "Segoe UI", "Inter", "Noto Sans", sans-serif;
+    font-size: 13px;
+}
+
+QFrame#GuideHeaderCard {
+    background-color: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+}
+
+QLabel#GuideTitle {
+    color: #f0f6fc;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+QLabel#GuideCategory {
+    color: #dbeafe;
+    background-color: #1d3b6e;
+    border: 1px solid #3b82f6;
+    border-radius: 9px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel#GuideSummary {
+    color: #c9d1d9;
+    font-size: 12px;
+}
+
+QLabel#GuideSectionLabel {
+    color: #8b949e;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QTableWidget#ParamGuideTable {
+    background-color: #161b22;
+    alternate-background-color: #1c2128;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    gridline-color: #262c36;
+    font-size: 12px;
+}
+
+QTableWidget#ParamGuideTable::item {
+    padding: 6px 10px;
+    border: none;
+}
+
+QHeaderView#ParamGuideHeader::section {
+    background-color: #21262d;
+    color: #f0f6fc;
+    border: none;
+    border-bottom: 1px solid #30363d;
+    border-right: 1px solid #30363d;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QHeaderView#ParamGuideHeader::section:last {
+    border-right: none;
+}
+
+QTableWidget#ParamGuideTable QTableCornerButton::section {
+    background-color: #21262d;
+    border: none;
+}
+
+QLabel#GuideExampleCommand {
+    background-color: #0d1117;
+    color: #7ee787;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: "DejaVu Sans Mono", "Cascadia Mono", "Consolas", monospace;
+    font-size: 12px;
+}
+
+QPushButton#GuideCloseButton {
+    background-color: #21262d;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 6px 18px;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+QPushButton#GuideCloseButton:hover {
+    background-color: #30363d;
+    border-color: #484f58;
+}
+
+QPushButton#GuideCloseButton:pressed {
+    background-color: #161b22;
 }
 """

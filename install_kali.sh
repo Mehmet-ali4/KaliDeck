@@ -154,6 +154,21 @@ install_system_packages() {
             sherlock
             subfinder
             enum4linux
+            netexec
+            wafw00f
+            nuclei
+            dalfox
+            httpx-toolkit
+            fcrackzip
+            john
+            hashcat
+            hydra
+            medusa
+            hashid
+            steghide
+            tshark
+            theharvester
+            dnsrecon
             libimage-exiftool-perl
             binwalk
             binutils
