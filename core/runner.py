@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import codecs
+import os
+import re
 import shutil
 import sys
 
 from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal
 
 KILL_GRACE_MS = 2000
+_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)")
 
 PROGRAM_FALLBACKS: dict[str, tuple[str, ...]] = {
     "httpx": ("httpx-toolkit", "httpx"),
@@ -29,6 +32,7 @@ class CommandRunner(QObject):
         super().__init__(parent)
         self._process: QProcess | None = None
         self._program = ""
+        self._used_pkexec = False
         self._stop_requested = False
         self._finalized = False
 
@@ -59,7 +63,6 @@ class CommandRunner(QObject):
         if self.is_running() or not args:
             return False
 
-        self._program = args[0]
         self._stop_requested = False
         self._finalized = False
         self._stdout_buffer = ""
@@ -67,9 +70,20 @@ class CommandRunner(QObject):
         self._stdout_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self._stderr_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
-        launch_args = [self._resolve_program(args[0]), *args[1:]]
-        if sys.platform.startswith("linux") and shutil.which("stdbuf"):
-            launch_args = ["stdbuf", "-oL", "-eL", *launch_args]
+        has_stdbuf = sys.platform.startswith("linux") and bool(shutil.which("stdbuf"))
+        if args[0] == "pkexec" and len(args) >= 2:
+            self._used_pkexec = True
+            self._program = args[1]
+            inner = [self._resolve_program(args[1]), *args[2:]]
+            if has_stdbuf:
+                inner = ["stdbuf", "-oL", "-eL", *inner]
+            launch_args = ["pkexec", *inner]
+        else:
+            self._used_pkexec = False
+            self._program = args[0]
+            launch_args = [self._resolve_program(args[0]), *args[1:]]
+            if has_stdbuf:
+                launch_args = ["stdbuf", "-oL", "-eL", *launch_args]
 
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
@@ -90,6 +104,8 @@ class CommandRunner(QObject):
         if not self.is_running() or self._process is None:
             return
         self._stop_requested = True
+        if self._used_pkexec:
+            self._close_process_pipes(self._process)
         self._process.terminate()
         if not self._kill_timer.isActive():
             self._kill_timer.start()
@@ -100,24 +116,38 @@ class CommandRunner(QObject):
             return
         self._kill_timer.stop()
         self._stop_requested = True
+        if self._used_pkexec:
+            self._close_process_pipes(self._process)
         self._process.terminate()
         if not self._process.waitForFinished(timeout_ms):
             self._process.kill()
             self._process.waitForFinished(1000)
 
     @staticmethod
+    def _close_process_pipes(process: QProcess) -> None:
+        """pkexec alt süreçlerinde SIGPIPE ile sonlanma için I/O borularını kapatır."""
+        process.closeWriteChannel()
+        process.closeReadChannel(QProcess.ProcessChannel.StandardOutput)
+        process.closeReadChannel(QProcess.ProcessChannel.StandardError)
+
+    @staticmethod
     def _resolve_program(program: str) -> str:
-        """Kali Linux ikili ad çakışmalarında uygun çalıştırılabilir dosyayı seçer."""
-        candidates = PROGRAM_FALLBACKS.get(program)
-        if not candidates:
-            return program
+        """Kali Linux ikili ad çakışmalarında ve /usr/sbin altında uygun dosyayı seçer."""
+        search_path: str | None = None
+        if sys.platform.startswith("linux"):
+            search_path = os.environ.get("PATH", "") + os.pathsep + "/usr/sbin:/sbin:/usr/local/sbin"
+
+        candidates = PROGRAM_FALLBACKS.get(program, (program,))
         for candidate in candidates:
-            if shutil.which(candidate):
-                return candidate
+            resolved = shutil.which(candidate, path=search_path)
+            if resolved:
+                return resolved
         return program
 
     def _force_kill(self) -> None:
         if self.is_running() and self._process is not None:
+            if self._used_pkexec:
+                self._close_process_pipes(self._process)
             self._process.kill()
 
     def _read_stdout(self) -> None:
@@ -163,7 +193,7 @@ class CommandRunner(QObject):
         line = raw_line.rstrip("\r")
         if "\r" in line:
             line = line.rsplit("\r", 1)[-1]
-        return line
+        return _ANSI_RE.sub("", line)
 
     def _flush(self) -> None:
         if self._process is not None:

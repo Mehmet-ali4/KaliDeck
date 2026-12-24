@@ -198,6 +198,12 @@ QLineEdit#TargetInput[error="true"] {
     background-color: #1c1013;
 }
 
+QLineEdit#TargetInput:disabled {
+    background-color: #12161e;
+    color: #6e7681;
+    border: 1px dashed #262c36;
+}
+
 QPushButton#StartButton {
     border: none;
     border-radius: 6px;
@@ -508,6 +514,25 @@ QLabel#GuideCategory {
     padding: 2px 10px;
     font-size: 11px;
     font-weight: 600;
+}
+
+QLabel#GuideRootBadge {
+    color: #fde68a;
+    background-color: #3b2314;
+    border: 1px solid #d97706;
+    border-radius: 9px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel#GuideNote {
+    background-color: #1f1a12;
+    color: #fde68a;
+    border: 1px solid #92400e;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12px;
 }
 
 QLabel#GuideSummary {

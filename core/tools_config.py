@@ -9,6 +9,7 @@ from typing import Any
 
 CATEGORY_ALL = "Tümü"
 CAT_NETWORK = "Ağ & Keşif"
+CAT_LAN = "Yerel Ağ (LAN)"
 CAT_WEB = "Web Tarama"
 CAT_VULN = "Zafiyet & Exploit"
 CAT_CRACK = "Şifre Kırma & Brute Force"
@@ -18,6 +19,7 @@ CAT_FILE = "Dosya & Forensics"
 CATEGORIES: list[str] = [
     CATEGORY_ALL,
     CAT_NETWORK,
+    CAT_LAN,
     CAT_WEB,
     CAT_VULN,
     CAT_CRACK,
@@ -31,6 +33,7 @@ TARGET_FILE = "file"
 TARGET_USERNAME = "username"
 TARGET_KEYWORD = "keyword"
 TARGET_RAW = "raw"
+TARGET_NONE = "none"
 
 DEFAULT_WORDLIST = "/usr/share/wordlists/dirb/common.txt"
 ROCKYOU_WORDLIST = "/usr/share/wordlists/rockyou.txt"
@@ -51,6 +54,8 @@ def _flag(
     group: str | None = None,
     after_target: bool = False,
     value_after_target: bool = False,
+    before_target: bool = False,
+    placeholder: str = "",
 ) -> dict[str, Any]:
     return {
         "flag": flag,
@@ -63,6 +68,8 @@ def _flag(
         "group": group,
         "after_target": after_target,
         "value_after_target": value_after_target,
+        "before_target": before_target,
+        "placeholder": placeholder,
     }
 
 
@@ -160,6 +167,217 @@ TOOLS: list[dict[str, Any]] = [
                 '-u "" -p ""',
                 "Kullanıcı adı ve parola olmadan anonim / boş oturum açmayı dener.",
                 after_target=True,
+            ),
+        ],
+    },
+    # --- Yerel Ağ (LAN) ---
+    {
+        "id": "ip_info",
+        "name": "Ağ Bilgisi (IP & Route)",
+        "category": CAT_LAN,
+        "description": "Ağ arayüzleri, IP adresleri, gateway ve ARP tablosunu gösterir.",
+        "summary": "ip aracı, bağlı olunan ağ arayüzlerinin durumunu ve IP adreslerini, varsayılan ağ geçidini (modem) ve bilinen cihazların ARP/MAC tablosunu hızlıca incelemenizi sağlar.",
+        "target_type": TARGET_NONE,
+        "requires_root": False,
+        "placeholder": "Hedef gerektirmez — doğrudan Başlat'a tıklayın",
+        "command": "ip {flags} {extra}",
+        "flags": [
+            _flag(
+                "-br -c a",
+                "Kısa ve renkli ağ arayüzü ve IP adresi listesini gösterir.",
+                default=True,
+                group="ip_cmd",
+            ),
+            _flag(
+                "route",
+                "Ağ geçidi (modem IP) ve yönlendirme rotalarını gösterir.",
+                group="ip_cmd",
+            ),
+            _flag(
+                "neigh",
+                "Yerel ağdaki bilinen cihazların ARP / MAC tablosunu gösterir.",
+                group="ip_cmd",
+            ),
+        ],
+    },
+    {
+        "id": "arp_scan",
+        "name": "ARP-Scan (Ağdaki Cihazlar)",
+        "category": CAT_LAN,
+        "description": "ARP istekleriyle bağlı yerel ağdaki tüm cihazları ve MAC'lerini bulur.",
+        "summary": "arp-scan, aynı LAN/Wi-Fi segmentindeki aktif cihazlara ARP paketleri göndererek IP adresi, MAC adresi ve üretici (vendor) bilgisini yüksek doğrulukla listeler.",
+        "target_type": TARGET_NONE,
+        "requires_root": True,
+        "placeholder": "Hedef gerektirmez — bağlı yerel ağı otomatik tarar",
+        "command": "arp-scan {flags} {extra}",
+        "flags": [
+            _flag(
+                "--localnet",
+                "Bağlı olunan yerel ağı otomatik hesaplayıp tarar.",
+                default=True,
+            ),
+            _flag("--ignoredups", "Tekrarlanan ARP yanıtlarını gizler."),
+            _flag(
+                "-I eth0",
+                "Taramada eth0 kablolu ağ arayüzünü kullanır.",
+                group="iface",
+            ),
+            _flag(
+                "-I wlan0",
+                "Taramada wlan0 kablosuz ağ arayüzünü kullanır.",
+                group="iface",
+            ),
+        ],
+    },
+    {
+        "id": "netdiscover",
+        "name": "Netdiscover (LAN Keşif)",
+        "category": CAT_LAN,
+        "description": "ARP tabanlı aktif/pasif yerel ağ cihazı ve üretici keşfi yapar.",
+        "summary": "Netdiscover, belirtilen alt ağda (ör. 192.168.1.0/24) aktif ARP keşfi yaparak bağlı cihazların IP, MAC ve donanım üreticisi bilgilerini canlı olarak listeler.",
+        "example_target": "192.168.1.0/24",
+        "target_type": TARGET_RAW,
+        "requires_root": True,
+        "placeholder": "192.168.1.0/24",
+        "command": "netdiscover -P -r {target} {flags} {extra}",
+        "flags": [
+            _flag("-N", "Çıktıdaki üst başlık ve özet satırını gizler."),
+            _flag("-f", "Hızlı yerel ağ tarama modunu etkinleştirir."),
+        ],
+    },
+    {
+        "id": "nmap_lan",
+        "name": "Nmap Ağ Keşfi (Host Discovery)",
+        "category": CAT_LAN,
+        "description": "Port taramadan yerel ağdaki aktif cihazları hızlıca tespit eder.",
+        "summary": "Nmap Host Discovery modu, alt ağdaki cihazları port taraması yapmadan sadece erişilebilirlik/ARP ping kontrolleriyle hızlıca keşfetmek için kullanılır.",
+        "example_target": "192.168.1.0/24",
+        "example_flags": ["-sn", "-T4", "-n"],
+        "target_type": TARGET_RAW,
+        "requires_root": False,
+        "split_target": True,
+        "placeholder": "192.168.1.0/24",
+        "command": "nmap {flags} {extra} {target}",
+        "flags": [
+            _flag(
+                "-sn",
+                "Port taramadan sadece ağdaki aktif cihazları bulur.",
+                default=True,
+            ),
+            _flag("-PR", "ARP ping paketleriyle hızlı yerel ağ keşfi yapar."),
+            _flag("-T4", "Hızlı tarama zamanlaması kullanır."),
+            _flag("-n", "IP adresleri için ters DNS çözümlemesi yapmaz."),
+        ],
+    },
+    {
+        "id": "nmcli_info",
+        "name": "Ağ Arayüz & Wi-Fi Durumu (nmcli)",
+        "category": CAT_LAN,
+        "description": "NetworkManager üzerinden arayüz, bağlantı ve Wi-Fi listesini gösterir.",
+        "summary": "nmcli, Kali/Linux sistemindeki aktif ağ bağlantılarını, arayüz DNS ve ağ geçidi bilgilerini ve çevredeki Wi-Fi ağlarını terminalden görüntülemenizi sağlar.",
+        "target_type": TARGET_NONE,
+        "requires_root": False,
+        "placeholder": "Hedef gerektirmez — doğrudan Başlat'a tıklayın",
+        "command": "nmcli {flags} {extra}",
+        "flags": [
+            _flag(
+                "device show",
+                "Tüm ağ arayüzü, DNS ve gateway detaylarını gösterir.",
+                default=True,
+                group="nmcli_cmd",
+            ),
+            _flag(
+                "connection show --active",
+                "Aktif ağ ve VPN bağlantılarını listeler.",
+                group="nmcli_cmd",
+            ),
+            _flag(
+                "device wifi list",
+                "Çevredeki kablosuz Wi-Fi ağlarını, kanal ve sinyal gücünü listeler.",
+                group="nmcli_cmd",
+            ),
+        ],
+    },
+    {
+        "id": "arpspoof",
+        "name": "ARP Spoofing (arpspoof)",
+        "category": CAT_LAN,
+        "description": "Hedef cihaz ile ağ geçidi arasında ARP zehirleme testi yapar.",
+        "summary": "arpspoof (dsniff), yetkili yerel ağ testlerinde hedef cihaz ve modem arasındaki ARP trafiğini yönlendirmek veya kesintiye uğratmak için kullanılır.",
+        "note": "Hedef kutusuna önce kesilecek cihazın IP'si, boşluk bırakılarak ağ geçidi (modem/telefon) IP'si yazılır. Durdurulana kadar hedef cihazın internet trafiğini keser/yönlendirir.",
+        "example_target": "192.168.1.50 192.168.1.1",
+        "example_flags": ["-i eth0", "-t", "-r"],
+        "preview_target": "<HEDEF_IP> <GATEWAY_IP>",
+        "target_type": TARGET_RAW,
+        "requires_root": True,
+        "split_target": True,
+        "placeholder": "<HEDEF_IP> <GATEWAY_IP>",
+        "command": "arpspoof {flags} {extra} {target}",
+        "flags": [
+            _flag(
+                "-i eth0",
+                "eth0 kablolu ağ arayüzünü kullanır.",
+                default=True,
+                group="iface",
+            ),
+            _flag(
+                "-i wlan0",
+                "wlan0 kablosuz ağ arayüzünü kullanır.",
+                group="iface",
+            ),
+            _flag(
+                "-t",
+                "Hedef cihaz IP adresini belirtir (<HEDEF_IP> <GATEWAY_IP>).",
+                default=True,
+                before_target=True,
+            ),
+            _flag(
+                "-r",
+                "Hedef cihaz ve modem arasında çift yönlü ARP spoofing yapar.",
+            ),
+        ],
+    },
+    {
+        "id": "aireplay_deauth",
+        "name": "Wi-Fi Deauth (aireplay-ng)",
+        "category": CAT_LAN,
+        "description": "Monitor modundaki adaptörle Wi-Fi deauthentication paketi gönderir.",
+        "summary": "aireplay-ng (aircrack-ng), monitor modundaki harici bir kablosuz adaptör (wlan0mon) üzerinden yetkili testlerde hedef erişim noktasına veya cihaza deauth paketleri gönderir.",
+        "note": "Monitor Mode destekleyen bir harici Wi-Fi adaptörü (wlan0mon) gerektirir; cihazı Wi-Fi ağından düşürmek için kullanılır.",
+        "example_target": "wlan0mon",
+        "example_flags": ["--deauth 0", "-a"],
+        "example_values": {"-a": "AA:BB:CC:11:22:33"},
+        "target_type": TARGET_RAW,
+        "requires_root": True,
+        "placeholder": "wlan0mon",
+        "command": "aireplay-ng {flags} {extra} {target}",
+        "flags": [
+            _flag(
+                "--deauth 0",
+                "Durdurulana kadar sürekli bağlantı koparma (deauth) paketi gönderir.",
+                default=True,
+                group="deauth",
+            ),
+            _flag(
+                "--deauth 10",
+                "Hedefe 10 adet bağlantı koparma (deauth) paketi gönderir.",
+                group="deauth",
+            ),
+            _flag(
+                "-a",
+                "Hedef modem / erişim noktası (AP) MAC adresini belirtir.",
+                label="-a",
+                needs_value=True,
+                value="",
+                placeholder="MODEM_MAC",
+            ),
+            _flag(
+                "-c",
+                "Yalnızca belirli bir hedef istemci cihazın MAC adresini hedefler.",
+                label="-c",
+                needs_value=True,
+                value="",
+                placeholder="CIHAZ_MAC",
             ),
         ],
     },
@@ -966,10 +1184,18 @@ TOOLS: list[dict[str, Any]] = [
 
 for _idx, _tool in enumerate(TOOLS):
     _tool.setdefault("accent", "green" if _idx % 2 == 0 else "blue")
+    _tool.setdefault("requires_root", False)
+
+
+def is_root_user() -> bool:
+    """Uygulama halihazırda root yetkisiyle çalışıyorsa True döner."""
+    return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
 def sanitize_target(target_type: str, raw: str) -> str:
     """Hedef girdisini aracın beklediği biçime göre temizler."""
+    if target_type == TARGET_NONE:
+        return ""
     if target_type == TARGET_RAW:
         return raw if raw.strip() else ""
 
@@ -1025,6 +1251,9 @@ def sanitize_target(target_type: str, raw: str) -> str:
 
 def validate_target(target_type: str, target: str) -> str | None:
     """Temizlenmiş hedef girdisini doğrular. Hata varsa Türkçe mesaj, geçerliyse None döner."""
+    if target_type == TARGET_NONE:
+        return None
+
     empty_messages = {
         TARGET_DOMAIN_OR_IP: "Lütfen bir hedef (IP / domain) girin.",
         TARGET_URL: "Lütfen bir URL girin.",
@@ -1088,6 +1317,7 @@ def build_args(
     target: str,
     selected: list[tuple[dict[str, Any], str]] | None = None,
     extra: str = "",
+    use_pkexec: bool = True,
 ) -> list[str]:
     """Şablonu token'lara ayırıp flag, ekstra ve hedef değerlerini güvenli argv olarak birleştirir."""
     active_flags = default_selection(tool) if selected is None else selected
@@ -1095,10 +1325,13 @@ def build_args(
     target_type = tool.get("target_type", TARGET_DOMAIN_OR_IP)
 
     pre_args: list[str] = []
+    before_target_args: list[str] = []
     post_args: list[str] = []
     for flag_def, value in active_flags:
         if flag_def.get("after_target"):
             post_args.extend(flag_to_args(flag_def, value))
+        elif flag_def.get("before_target"):
+            before_target_args.extend(flag_to_args(flag_def, value))
         elif flag_def.get("value_after_target"):
             pre_args.extend(shlex.split(str(flag_def["flag"])))
             val = value.strip()
@@ -1108,6 +1341,7 @@ def build_args(
             pre_args.extend(flag_to_args(flag_def, value))
 
     args: list[str] = []
+    before_target_placed = False
     has_post_placeholder = False
     for token in shlex.split(tool["command"]):
         if token == "{flags}":
@@ -1117,13 +1351,37 @@ def build_args(
             args.extend(post_args)
         elif token == "{extra}":
             args.extend(extra_args)
-        elif token == "{target}" and target_type == TARGET_KEYWORD:
-            args.extend(target.split())
+        elif token == "{target}":
+            if before_target_args and not before_target_placed:
+                args.extend(before_target_args)
+                before_target_placed = True
+            if target_type != TARGET_NONE and target:
+                if target_type == TARGET_KEYWORD or tool.get("split_target"):
+                    args.extend(target.split())
+                else:
+                    args.append(target)
+        elif "{target}" in token:
+            if before_target_args and not before_target_placed:
+                args.extend(before_target_args)
+                before_target_placed = True
+            if target_type != TARGET_NONE and target:
+                args.append(token.replace("{target}", target))
         else:
-            args.append(token.replace("{target}", target))
+            args.append(token)
 
+    if before_target_args and not before_target_placed:
+        args.extend(before_target_args)
     if post_args and not has_post_placeholder:
         args.extend(post_args)
+
+    if (
+        use_pkexec
+        and bool(tool.get("requires_root"))
+        and not is_root_user()
+        and args
+        and args[0] != "pkexec"
+    ):
+        args = ["pkexec", *args]
     return args
 
 
@@ -1132,9 +1390,12 @@ def build_command(
     target: str,
     selected: list[tuple[dict[str, Any], str]] | None = None,
     extra: str = "",
+    use_pkexec: bool = True,
 ) -> str:
     """Önizleme ve terminal kaydı için güvenli argüman listesini komut metnine dönüştürür."""
-    return shlex.join(build_args(tool, target, selected=selected, extra=extra))
+    return shlex.join(
+        build_args(tool, target, selected=selected, extra=extra, use_pkexec=use_pkexec)
+    )
 
 
 def example_command(tool: dict[str, Any]) -> str:
@@ -1146,17 +1407,26 @@ def example_command(tool: dict[str, Any]) -> str:
         TARGET_USERNAME: "kullaniciadi",
         TARGET_KEYWORD: "apache 2.4",
         TARGET_RAW: "5d41402abc4b2a76b9719d911017c592",
+        TARGET_NONE: "",
     }
-    target = str(tool.get("example_target") or "").strip()
-    if not target:
-        target = default_targets.get(str(tool.get("target_type", "")), "example.com")
+    target_type = str(tool.get("target_type", ""))
+    if target_type == TARGET_NONE:
+        target = ""
+    else:
+        target = str(tool.get("example_target") or "").strip()
+        if not target:
+            target = default_targets.get(target_type, "example.com")
 
     flags = tool.get("flags", [])
+    example_values: dict[str, str] = tool.get("example_values", {})
     example_flag_names = tool.get("example_flags")
     if example_flag_names:
         wanted = set(example_flag_names)
         selected = [
-            (flag_def, str(flag_def.get("value", "")))
+            (
+                flag_def,
+                str(example_values.get(str(flag_def["flag"]), flag_def.get("value", ""))),
+            )
             for flag_def in flags
             if str(flag_def["flag"]) in wanted
         ]
@@ -1164,6 +1434,7 @@ def example_command(tool: dict[str, Any]) -> str:
         selected = default_selection(tool)
         if not selected and flags:
             first = flags[0]
-            selected = [(first, str(first.get("value", "")))]
+            first_name = str(first["flag"])
+            selected = [(first, str(example_values.get(first_name, first.get("value", ""))))]
 
     return build_command(tool, target, selected=selected)

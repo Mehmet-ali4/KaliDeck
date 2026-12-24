@@ -28,6 +28,7 @@ from core.tools_config import (
     CATEGORY_ALL,
     PREVIEW_TARGET,
     TARGET_FILE,
+    TARGET_NONE,
     build_args,
     build_command,
     example_command,
@@ -74,12 +75,17 @@ class FlagChip(QWidget):
 
         if flag_def.get("needs_value"):
             default_val = str(flag_def.get("value", ""))
+            val_placeholder = str(flag_def.get("placeholder", ""))
             self.value_input = QLineEdit(default_val)
             self.value_input.setObjectName("FlagValue")
-            self.value_input.setToolTip(f"{desc}\nDeğer: {default_val}" if desc else default_val)
+            if val_placeholder:
+                self.value_input.setPlaceholderText(val_placeholder)
+            tip_val = default_val or (f"<{val_placeholder}>" if val_placeholder else "")
+            self.value_input.setToolTip(f"{desc}\nDeğer: {tip_val}" if desc and tip_val else (desc or tip_val))
             self.value_input.setEnabled(self.button.isChecked())
             self.value_input.setCursorPosition(0)
-            mono_w = self.value_input.fontMetrics().horizontalAdvance(default_val)
+            sample_val = default_val or val_placeholder
+            mono_w = self.value_input.fontMetrics().horizontalAdvance(sample_val)
             self.value_input.setFixedWidth(max(52, min(175, mono_w + 26)))
             self.value_input.textChanged.connect(lambda _t: self.changed.emit())
             self.value_input.installEventFilter(self)
@@ -177,6 +183,17 @@ class ToolHelpDialog(QDialog):
 
         title_row.addWidget(self.title_label)
         title_row.addStretch(1)
+
+        self.root_badge: QLabel | None = None
+        if self.tool.get("requires_root"):
+            self.root_badge = QLabel("pkexec • Root", header_card)
+            self.root_badge.setObjectName("GuideRootBadge")
+            self.root_badge.setSizePolicy(
+                QSizePolicy.Policy.Fixed,
+                QSizePolicy.Policy.Fixed,
+            )
+            title_row.addWidget(self.root_badge)
+
         title_row.addWidget(self.category_label)
 
         summary_text = str(self.tool.get("summary") or self.tool.get("description", ""))
@@ -187,6 +204,14 @@ class ToolHelpDialog(QDialog):
         header_layout.addLayout(title_row)
         header_layout.addWidget(self.summary_label)
         layout.addWidget(header_card)
+
+        self.note_label: QLabel | None = None
+        note_text = str(self.tool.get("note", "")).strip()
+        if note_text:
+            self.note_label = QLabel(f"Not: {note_text}", self)
+            self.note_label.setObjectName("GuideNote")
+            self.note_label.setWordWrap(True)
+            layout.addWidget(self.note_label)
 
         # Parametre tablosu
         params_caption = QLabel("Parametreler", self)
@@ -230,11 +255,12 @@ class ToolHelpDialog(QDialog):
         if flags:
             for row, flag_def in enumerate(flags):
                 flag_name = str(flag_def["flag"])
+                val_token = f"<{flag_def['placeholder']}>" if flag_def.get("placeholder") else "<değer>"
                 if flag_def.get("value_after_target"):
                     param_text = f"{flag_name} <wordlist>"
                 elif flag_def.get("needs_value"):
                     sep = str(flag_def.get("sep", " "))
-                    param_text = f"{flag_name}=<değer>" if sep == "=" else f"{flag_name} <değer>"
+                    param_text = f"{flag_name}={val_token}" if sep == "=" else f"{flag_name} {val_token}"
                 else:
                     param_text = flag_name
 
@@ -374,16 +400,25 @@ class ToolCard(QFrame):
         target_row = QHBoxLayout()
         target_row.setSpacing(6)
 
+        target_type = str(self.tool.get("target_type", ""))
         self.target_input = QLineEdit()
         self.target_input.setObjectName("TargetInput")
-        self.target_input.setPlaceholderText(str(self.tool.get("placeholder", "example.com")))
         self.target_input.setProperty("error", "false")
-        self.target_input.setClearButtonEnabled(True)
-        self.target_input.textChanged.connect(self._on_target_changed)
-        self.target_input.returnPressed.connect(self._on_start_clicked)
+        if target_type == TARGET_NONE:
+            self.target_input.setPlaceholderText(
+                str(self.tool.get("placeholder", "Hedef gerektirmez — doğrudan Başlat'a tıklayın"))
+            )
+            self.target_input.setReadOnly(True)
+            self.target_input.setEnabled(False)
+            self.target_input.setClearButtonEnabled(False)
+        else:
+            self.target_input.setPlaceholderText(str(self.tool.get("placeholder", "example.com")))
+            self.target_input.setClearButtonEnabled(True)
+            self.target_input.textChanged.connect(self._on_target_changed)
+            self.target_input.returnPressed.connect(self._on_start_clicked)
         target_row.addWidget(self.target_input, 1)
 
-        if self.tool.get("target_type") == TARGET_FILE:
+        if target_type == TARGET_FILE:
             self.browse_btn = QPushButton("Gözat...")
             self.browse_btn.setObjectName("BrowseButton")
             self.browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -538,8 +573,19 @@ class ToolCard(QFrame):
 
     def build_preview(self) -> str:
         """Güncel hedef, seçili flagler ve ekstra alan ile komut önizlemesini üretir."""
-        target = self.sanitized_target() or PREVIEW_TARGET
-        selected = self.current_selection()
+        target_type = str(self.tool.get("target_type", ""))
+        if target_type == TARGET_NONE:
+            target = ""
+        else:
+            target = self.sanitized_target() or str(self.tool.get("preview_target") or PREVIEW_TARGET)
+
+        selected = [
+            (
+                flag_def,
+                val if (val or not flag_def.get("needs_value")) else f"<{flag_def.get('placeholder') or 'DEĞER'}>",
+            )
+            for flag_def, val in self.current_selection()
+        ]
         extra = self.extra_input.text()
         try:
             return build_command(self.tool, target, selected=selected, extra=extra)

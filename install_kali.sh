@@ -155,6 +155,12 @@ install_system_packages() {
             subfinder
             enum4linux
             netexec
+            iproute2
+            arp-scan
+            netdiscover
+            network-manager
+            dsniff
+            aircrack-ng
             wafw00f
             nuclei
             dalfox
